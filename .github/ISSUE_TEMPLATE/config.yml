@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: LH application bug or feature
+    url: https://github.com/dreamlx/lh-enterprise/issues/new/choose
+    about: For issues that ONLY touch LH backend/web/SDK code — file in lh-enterprise.
+  - name: new-api gateway issue
+    url: https://github.com/dreamlx/new-api/issues/new/choose
+    about: For issues that ONLY touch the Go gateway / upstream channel config — file in new-api.
