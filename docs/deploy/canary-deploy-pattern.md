@@ -31,19 +31,28 @@ The canary box also runs an unrelated `postgres:15` + `redis:latest` (out-of-sco
 ├── compose.prod.yml
 └── .env
     IMAGE_REGISTRY=lh-enterprise
-    IMAGE_TAG=0.2.0
+    IMAGE_TAG=0.7.3                   ← current (was 0.2.0 when this doc was written)
     POSTGRES_PASSWORD=...
     NEW_API_BASE_URL=http://...
     NEW_API_SYSTEM_TOKEN=...
 
-/root/lh-enterprise-src/             ← full git checkout (source)
+/opt/lh-enterprise-src/              ← ★ THE BUILD TREE (git checkout). Use this.
 ├── backend/
 ├── web/
-├── compose.prod.yml                 ← canonical; sync to /opt when changes
 └── ...
+/root/lh-enterprise-src/             ← legacy checkout, kept in sync; NOT the build tree
 
 DB volume: lh-postgres-data          ← persists across re-deploys
 ```
+
+> **Git auth — fixed 2026-06-17 (#461).** Both src trees originally had HTTPS
+> remotes with **no credentials**, so `git fetch` failed (`could not read
+> Username`) — the 0.7.3 release had to rsync source from the laptop as a
+> workaround. Now fixed with a **read-only SSH deploy key**: `/root/.ssh/id_lh_deploy`
+> (repo deploy key `lh-canary-deploy`), `~/.ssh/config` points github.com at it,
+> and both remotes are `git@github.com:dreamlx/lh-enterprise.git`. `git pull`
+> works again. If it ever breaks: `gh repo deploy-key list -R dreamlx/lh-enterprise`,
+> re-add the box's `/root/.ssh/id_lh_deploy.pub`.
 
 ## Release sequence
 
@@ -65,15 +74,20 @@ git push origin vX.Y.Z
 ### 2. Canary side — backend rebuild
 
 ```bash
-ssh root@172.235.205.45 'cd /root/lh-enterprise-src && \
+ssh root@172.235.205.45 'cd /opt/lh-enterprise-src && \
   git fetch origin --tags && \
   git checkout main && \
-  git pull && \
+  git pull --ff-only && \
   docker build -f backend/Dockerfile \
     -t lh-enterprise/backend:X.Y.Z \
     -t lh-enterprise/backend:latest \
     backend/'
 ```
+
+> **SSH route flaps.** Tailscale (`100.89.8.49`) and even the public IP drop
+> intermittently — retry, or use `ssh root@172.235.205.45` directly. The canary
+> is **amd64**; you cannot build the image on an Apple-silicon laptop and ship it.
+> The build must run on the box.
 
 Typical wall-clock: 2-3 min on the canary box.
 
@@ -146,6 +160,11 @@ make smoke-canary URL=https://launchhill.com
 ## Lessons (historical)
 
 - **2026-05-15**: Initially assumed `make release PUSH=1` was the deploy path, hit the ghcr.io auth wall, was about to plumb a PAT. Wrong. The right move next time an auth/registry step fails on first canary deploy: **check `/root/lh-enterprise-src/` + `docker images` on the canary first** to confirm whether the in-place build pattern is what's actually in use, before adding any registry plumbing.
+- **2026-06-17** (0.7.3 release): the broken git fetch (now fixed, see Git auth above) cost a detour. Also confirmed for anyone driving the **operator/provisioning** side from a laptop:
+  - `launchhill.com` is fronted by **Cloudflare** (HTTPS terminates there); the origin box publishes **HTTP `:80` only** (no `:443`). Reach the API at `https://launchhill.com` — *not* the origin IP on 443.
+  - The `lh-ops` CLI `--api-base` **must include `/api`** (`https://launchhill.com/api`) — nginx only proxies `/api/*` and `/v1/*`. Without it you get nginx `405`.
+  - A local Clash/Surge proxy (`:7890`) hijacks `curl` and makes `remote_ip` show `127.0.0.1`; node/undici ignores it. Pass `curl --noproxy '*'` for canary calls.
+  - Customer-provisioning runbook lives in `lh-enterprise/docs/runbook.md` §13.
 
 ## new-api side (separate, but co-located on the same canary host)
 
