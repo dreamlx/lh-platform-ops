@@ -15,7 +15,7 @@ Operate the **LH Enterprise** platform — an enterprise management console for 
 
 ## Prerequisites
 
-- The `lh-ops` CLI must be available on PATH (or at a known dist path). If `lh-ops` is missing **or** `LH_OPS_TOKEN` / `~/.lh-ops/credentials.json` is unset, run `./setup.sh` in this skill's directory first — it installs/configures lh-ops and captures the platform token + base URL.
+- The `lh-ops` CLI must be available on PATH. It's published to npm (`npm i -g lh-ops`) — `./setup.sh` auto-installs it if missing. If `lh-ops` is missing **or** `~/.lh-ops/credentials.json` is unset, run `./setup.sh` in this skill's directory first — it installs lh-ops + captures the platform token + base URL.
 - A **scoped platform token** (issued by an LH admin via `lh-ops token issue`). The operator scope set: `read:audit,read:billing,read:keys,read:members,read:orgs,write:billing,write:orgs`.
 
 ## Commands (lh-ops)

@@ -9,23 +9,19 @@ CRED_FILE="${HOME}/.lh-ops/credentials.json"
 
 echo "==> LH Platform Ops — setup"
 
-# --- 1. ensure lh-ops is available ---------------------------------------
+# --- 1. ensure lh-ops is available (npm global) --------------------------
+# lh-ops is published to npm (lh-ops@0.1.0) — `npm i -g lh-ops` is the clean
+# install (no monorepo clone, no tsc/build). Auto-install if missing.
 if command -v lh-ops >/dev/null 2>&1; then
   echo "    lh-ops found on PATH: $(command -v lh-ops)"
-elif [ -x "$HOME/Projects/LH-projects/lh-enterprise/packages/lh-ops/dist/index.js" ]; then
-  echo "    lh-ops dist found at ~/Projects/LH-projects/lh-enterprise/packages/lh-ops/dist"
-  echo "    (invoke via: node ~/Projects/LH-projects/lh-enterprise/packages/lh-ops/dist/index.js <cmd>)"
-  echo "    Tip: npm link it or alias lh-ops=... for convenience."
 else
-  cat <<'EOF'
-    lh-ops NOT found. Install one of:
-      a) npm install -g @dreamlx/lh-ops        # once published
-      b) git clone https://github.com/dreamlx/lh-enterprise \
-         && cd lh-enterprise/packages/lh-ops && npm install && npm run build \
-         && npm link
-    Re-run ./setup.sh after installing.
-EOF
-  exit 1
+  echo "    lh-ops not found — installing from npm: npm i -g lh-ops"
+  npm install -g lh-ops || {
+    echo "    npm install failed (permissions? try sudo, or fix your npm prefix)."
+    echo "    Run 'npm i -g lh-ops' manually, then re-run ./setup.sh"
+    exit 1
+  }
+  echo "    installed: $(command -v lh-ops)"
 fi
 
 # --- 2. capture token + base URL -----------------------------------------
