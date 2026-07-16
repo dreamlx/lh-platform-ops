@@ -44,11 +44,12 @@ BASE="${BASE:-https://launchhill.com/api}"
 [ -n "$TOKEN" ] || { echo "token required"; exit 1; }
 mkdir -p "$(dirname "$CRED_FILE")"
 
-# Write 600 — contains a credential.
+# Write 600 — contains a credential. Key is `accessToken` (NOT `token`) —
+# matches lh-ops StoredCredentials / what `lh-ops login` writes, so loadCredentials reads it.
 ( umask 077; cat > "$CRED_FILE" <<EOF
 {
   "apiBase": "$BASE",
-  "token": "$TOKEN"
+  "accessToken": "$TOKEN"
 }
 EOF
 )
