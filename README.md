@@ -16,6 +16,12 @@ hermes skills install https://github.com/dreamlx/lh-platform-ops
 
 `setup.sh` ensures `lh-ops` is on PATH and writes `~/.lh-ops/credentials.json` (api-base + scoped token). Ask your LH admin for a scoped token (`read:audit,read:billing,read:keys,read:members,read:orgs,write:billing,write:orgs`).
 
+> **`hermes skills install` times out?** (proxy / GFW — Hermes's fetch doesn't use your system proxy.) Hermes auto-discovers any skill cloned into `~/.hermes/skills/`, so install directly:
+> ```bash
+> git clone https://github.com/dreamlx/lh-platform-ops ~/.hermes/skills/lh-platform-ops
+> ```
+> …then run `./setup.sh` in that dir as above.
+
 ## What it can do
 
 | Area | Example ask → command |
