@@ -1,56 +1,74 @@
 ---
 name: lh-platform-ops
-description: "Operate the LH Enterprise platform (LLM gateway console): query org usage/billing, cache-coverage audit, topup/refund, plans & members — via the lh-ops CLI."
-version: 0.1.0
+description: "Operate the LH Enterprise platform (LLM gateway console): orgs, seat plans, subscriptions, credit usage, cache-coverage, pricebook, scanners, and reconciliation via the lh-ops CLI."
+version: 0.2.0
 platforms: [linux, macos, windows]
 metadata:
   hermes:
-    tags: [lh, platform, ops, billing, llm-gateway, console]
+    tags: [lh, platform, ops, seat-plan, llm-gateway, console]
     related_skills: []
 ---
 
 # LH Platform Ops
 
-Operate the **LH Enterprise** platform — an enterprise management console for an LLM gateway (new-api). This skill drives the platform through the `lh-ops` CLI (a platform-operator tool that talks to the LH backend's `/platform/*` API). Use it when the user asks to query or manage orgs, usage, billing, plans, members, or keys on LH.
+Operate the **LH Enterprise** platform — a multi-tenant Pure Seat Plan management plane on top of an LLM gateway (`new-api`). This skill drives `/api/platform/*` through the `lh-ops` CLI (`lh-ops@0.4.0+`). Use it when the user asks to query or manage orgs, seat plans, subscriptions, credit usage, price books, members, API keys, scanners, or billing reconciliation on LH.
 
 ## Prerequisites
 
-- The `lh-ops` CLI must be available on PATH. It's published to npm (`npm i -g lh-ops`) — `./setup.sh` auto-installs it if missing. If `lh-ops` is missing **or** `~/.lh-ops/credentials.json` is unset, run `./setup.sh` in this skill's directory first — it installs lh-ops + captures the platform token + base URL.
-- A **scoped platform token** (issued by an LH admin via `lh-ops token issue`). The operator scope set: `read:audit,read:billing,read:keys,read:members,read:orgs,write:billing,write:orgs`.
+- `lh-ops` CLI must be on PATH (`npm i -g lh-ops`). `./setup.sh [--site <name>]` installs it if missing and writes credentials with mode `0600`.
+- **Credentials, two classes** (ADR-027 dual-mode):
+  - **Operator JWT** via `lh-ops login --api-base <url> --email <email> --password <password> [--site <name>]` → persisted in `~/.lh-ops/credentials.json` (or `~/.lh-ops/credentials.<site>.json`). Works on **every** platform route, including `/platform/pricebook*` and `/platform/plans*`.
+  - **Scoped service token** (`lh_pat_...`, issued by an operator via `lh-ops token issue --scopes ...`). Colon-form scopes: `read:orgs,read:billing,read:members,read:keys,read:audit,write:orgs,write:billing`. Works on `@RequireScope` routes (orgs / billing / members / keys / audit / reconciliation); receives `401` on `/platform/pricebook*` and `/platform/plans*`.
+- **Multi-site isolation**: pass `--site <name>` (or set `LH_OPS_SITE=<name>`) to target `~/.lh-ops/credentials.<site>.json` cleanly without overwriting other sites. Missing site file fails closed with no fallback.
 
-## Commands (lh-ops)
+## Commands (`lh-ops@0.4.0`)
 
-Run `lh-ops <command> --help` for exact flags. Remote targets need `--api-base <url> --token <tok>` (or rely on `~/.lh-ops/credentials.json` from setup).
+Run `lh-ops <command> --help` for exact flags. Global options: `--api-base <url>`, `--token <jwt-or-pat>`, `--site <name>`, `--json`.
 
-**Org & usage (read)**
-- `lh-ops org list` — list orgs (optional `--status`, `--near-limit`, `--over-budget`)
-- `lh-ops org usage --org <id>` — all-time reconciliation: balance, deposits/charges, by-model, by-billing-decision
-- `lh-ops org statement --org <id> --month <YYYY-MM>` — monthly statement
-- `lh-ops org tokens --org <id>` — list the org's API keys
+**Auth & service tokens**
+- `lh-ops login --api-base <url> --email <email> --password <pw> [--site <name>]`
+- `lh-ops token list`
+- `lh-ops token issue --scopes <csv> --label <name> [--expires-days <n>]`
+- `lh-ops token revoke <tokenId>`
 
-**Billing (read + write)**
-- `lh-ops cache-coverage` — **platform-wide** cache-hit audit by model (which models return prompt-cache tokens + hit rate; flags 0 %-cache models with ⚠️)
-- `lh-ops pricebook list` — price-book versions (which is ACTIVE)
-- `lh-ops topup --org <id> --amount <USD>` — credit an org's balance (**WRITE — confirm before running**)
+**Orgs, members, keys & usage (read + org provisioning)**
+- `lh-ops org list [--status ACTIVE|SUSPENDED|CLOSED] [--near-limit] [--quiet-since-days <n>] [--expiring-within-days <n>]`
+- `lh-ops org show <orgId>` — org details, active subscriptions, and month-to-date usage
+- `lh-ops org usage --org <orgId>` — all-time credit reconciliation and per-model breakdown
+- `lh-ops org members <orgId>` — members and seat subscription assignments
+- `lh-ops org tokens <orgId>` — org API key inventory and sync state
+- `lh-ops org create --name <name> --admin-email <email> --admin-name <name> [--plan <planId>]` (**WRITE**)
 
-**Plans / members / keys**
-- `lh-ops plan show <planId>` / `plan update <planId> --file <dto> --if-match <ts>`
-- `lh-ops member ...` (incl. `unfreeze`, `set-cap`)
-- `lh-ops token issue --scopes <...>` / `token revoke <id>` / `token list` — platform-token lifecycle
+**Subscriptions & seat plans**
+- `lh-ops subscription add <orgId> --plan-id <planId> --max-seats <n> --contract-start <iso> --commitment-end <iso> [--price-book-version <ver>]` (**WRITE**)
+- `lh-ops subscription set-seats <orgId> <subId> --max-seats <n>` (**WRITE**; must be ≥ currently assigned seats)
+- `lh-ops plan list [--family OFFICE|ADVANCED|CODING] [--status ACTIVE|ARCHIVED] --json`
+- `lh-ops plan show <planId> --json` — includes `updatedAt` (used for `--if-match`)
+- `lh-ops plan publish --file <dto.json>` (**WRITE**)
+- `lh-ops plan update <planId> --file <dto.json> --if-match <updatedAt>` (**WRITE**)
 
-**Catalog / audit**
-- `lh-ops models list` — upstream model catalog (canonical names)
-- `lh-ops audit query` / `audit list` — audit log
+**PriceBook, catalog & diagnostics**
+- `lh-ops pricebook list --json`
+- `lh-ops pricebook publish --file <dto.json>` (**WRITE**; clean DTO `{ version, effectiveFrom, modelPrices }`)
+- `lh-ops pricebook activate <version> [--allow-removals]` (**WRITE**; forward-only)
+- `lh-ops models list` — upstream canonical model catalog (`GET /platform/models`)
+- `lh-ops cache-coverage` — platform-wide prompt-cache coverage audit by model
+- `lh-ops scanners status` — background-scanner liveness (`billing-drift-scan` only per ADR-038 §5)
+- `lh-ops audit query --from <iso> --to <iso> [--org <id>] [--action <prefix>] [--actor <str>] [--limit <n>]`
+- `lh-ops reconcile --from <iso> --to <iso>` (**WRITE**, scope `write:billing`)
 
-## Safety boundaries (IMPORTANT)
+## Safety Boundaries (IMPORTANT)
 
-- **READ commands** (usage / cache-coverage / list / statement / models / audit): run freely, report results.
-- **WRITE commands** (`topup`, `pricebook publish/activate`, `plan update`, `token issue/revoke`, `org suspend`): **always state the exact target + amount/version and get explicit user confirmation before executing.** These touch live billing or routing.
-- **NEVER** attempt: server deploys, new-api channel/admin changes, DB mutations outside lh-ops, `dangerous:*` scopes, or anything not exposed via `lh-ops`. If asked, refuse and explain lh-ops is the sanctioned surface.
-- Money is USD-canonical; the console shows a display currency via each org's `contractRate`. State amounts in USD unless the user asks for the display currency.
+- **READ commands** (`org list/show/usage/members/tokens`, `plan list/show`, `pricebook list`, `models list`, `cache-coverage`, `scanners status`, `audit query`): run freely and report results.
+- **WRITE commands** (`org create`, `subscription add/set-seats`, `plan publish/update`, `pricebook publish/activate`, `token issue/revoke`, `reconcile`): **always state the exact target, parameters, and blast radius and get explicit user confirmation before executing.**
+- **NEVER** bypass `lh-ops` to perform server deploys, direct `new-api` channel/admin mutations, raw DB edits, or expose `accessToken` / `tempPassword` / `lh_pat_` secrets in logs or replies.
+- Billing uses unified internal **credits** (not USD balance top-ups).
 
-## Auth notes
+## Operational Pitfalls
 
-- Token is a platform-scoped JWT-like (`lh_pat_...`). Base URL is the LH backend (e.g. `https://launchhill.com/api`).
-- Tokens are shown **once** at issue — capture immediately. If a token is lost, revoke + reissue.
-- The model the *agent itself* uses is independent of this skill — point Hermes/OpenClaw at any provider (OpenRouter, etc.). This skill is about operating LH, not about using LH as a model.
+- **Always pass `--json` on `plan list` / `plan show`**: the human table renderer omits fields inside `quotas` (`model`, `window`, `dimension`).
+- **Clean DTO for `pricebook publish`**: send only `{ version, effectiveFrom, modelPrices }` — strip `id`, `isActive`, `createdAt`, `updatedAt`. `pricebook activate` is forward-only and rejects model removals unless `--allow-removals` is explicitly passed.
+- **Route differences**: `GET /health` sits at the host root (returns `{ status, version, db, newApi }`), whereas all API calls sit under `/api/*`. Platform login is `POST /api/platform/auth/login` (not `/api/auth/login`).
+- **Node `undici` proxy behavior**: Node `fetch` inside `lh-ops` ignores `http_proxy` / `HTTPS_PROXY` env vars. If local TUN routing causes transient `fetch failed` errors, retry once or verify direct reachability with `curl --noproxy '*'`.
+- **Single scanner by design**: `lh-ops scanners status` reports `billing-drift-scan` only (ADR-038 §5); legacy balance-model scanners were retired.
+- **Token secrecy**: `lh-ops token issue` prints the `lh_pat_...` secret once; never echo secrets in summaries. The model the agent itself uses is independent of this skill.

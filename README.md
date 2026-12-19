@@ -1,45 +1,37 @@
-# LH Platform Ops — agent skill
+# LH Platform Ops — Agent Skill
 
-An [agentskills.io](https://agentskills.io)-compatible skill that lets an AI agent (**Hermes**, **OpenClaw**, or any SKILL.md-aware agent) operate the **LH Enterprise** platform (LLM-gateway console) through the [`lh-ops`](https://github.com/dreamlx/lh-enterprise/tree/develop/packages/lh-ops) CLI.
+An [agentskills.io](https://agentskills.io)-compatible skill that lets an AI agent (**Hermes**, **OpenClaw**, or any `SKILL.md`-aware agent) operate the **LH Enterprise** Pure Seat Plan console through the [`lh-ops`](https://github.com/dreamlx/lh-enterprise/tree/develop/packages/lh-ops) CLI (`lh-ops@0.4.0+`).
 
-> **Status:** v0.1.0 — MVP. The operator's agent runs queries (usage, billing, cache-coverage) and scoped writes (topup/refund, plan/token management) via `lh-ops`. The agent's own model is independent — point it at any provider (OpenRouter, …). This skill is about *operating* LH, not using LH as a model.
+> **Status:** `v0.2.0` — aligned with ADR-038 Pure Seat Plan & `lh-ops@0.4.0`. The operator's agent runs read diagnostics (orgs, seat utilization, credit usage, cache-coverage, scanners, audit) and explicit-confirmation writes (org creation, seat subscription updates, pricebook/plan publishing, reconciliation). The agent's own LLM provider is completely independent of LH.
 
-## Install (in your agent)
+## Install
 
 ```bash
 # Hermes
 hermes skills install https://github.com/dreamlx/lh-platform-ops
 
-# then, in the skill dir, bootstrap lh-ops + capture your token
+# Bootstrap lh-ops from npm + save credentials (optional --site <name>)
+cd ~/.hermes/skills/lh-platform-ops
 ./setup.sh
 ```
 
-`setup.sh` auto-installs `lh-ops` from npm (`npm i -g lh-ops` — no monorepo clone, no build) and writes `~/.lh-ops/credentials.json` (api-base + scoped token). Ask your LH admin for a scoped token (`read:audit,read:billing,read:keys,read:members,read:orgs,write:billing,write:orgs`).
+> If `hermes skills install` hits proxy/network timeouts, clone directly into `~/.hermes/skills/lh-platform-ops` and run `./setup.sh`.
 
-> **`hermes skills install` times out?** (proxy / GFW — Hermes's fetch doesn't use your system proxy.) Hermes auto-discovers any skill cloned into `~/.hermes/skills/`, so install directly:
-> ```bash
-> git clone https://github.com/dreamlx/lh-platform-ops ~/.hermes/skills/lh-platform-ops
-> ```
-> …then run `./setup.sh` in that dir as above.
-
-## What it can do
+## What It Can Do
 
 | Area | Example ask → command |
-|---|---|
-| Usage | "how much has 甲方 used?" → `lh-ops org usage --org <id>` |
-| Billing audit | "which models return cache?" → `lh-ops cache-coverage` |
-| Monthly | "this month's statement" → `lh-ops org statement --org <id> --month 2026-07` |
-| Credit | "top up 甲方 $50" → `lh-ops topup --org <id> --amount 50` (write — agent confirms first) |
-| Catalog | "what models are available?" → `lh-ops models list` |
+| --- | --- |
+| Org & seats | "which orgs are near their seat limit?" → `lh-ops org list --near-limit` |
+| Credit usage | "how many credits has Acme used?" → `lh-ops org usage --org <id>` |
+| Seat adjustment | "raise Acme's seats to 30" → `lh-ops subscription set-seats <orgId> <subId> --max-seats 30` (write — confirms first) |
+| Billing audit | "which models return prompt cache?" → `lh-ops cache-coverage` |
+| Scanner health | "is the drift scanner healthy?" → `lh-ops scanners status` |
+| Model catalog | "what upstream models are available?" → `lh-ops models list` |
 
-Full command reference + safety boundaries live in [`SKILL.md`](./SKILL.md).
+Full command reference, dual-mode auth rules (Operator JWT vs scoped `lh_pat_`), and safety boundaries live in [`SKILL.md`](./SKILL.md).
 
-## Safety model
+## Safety Model
 
-- **Reads** run freely; **writes** (topup, pricebook activate, plan update, token revoke, org suspend) require the agent to confirm the exact target/amount with you first.
-- The skill only exposes the sanctioned `lh-ops` surface — never server deploys, new-api channel/admin, or raw DB ops.
-- Each operator gets a **scoped** platform token (not root); `dangerous:*` scopes stay web-only on the LH side.
-
-## Repo history
-
-This repo was briefly retired (2026-06-20) when LH dev/ops *docs* were consolidated into `lh-enterprise`. It's repurposed now as a **distributable skill install target** — a different need (a clean URL agents install from), not the dev/ops doc split it was retired for.
+- **Reads** run freely; **writes** (`org create`, `subscription add/set-seats`, `plan publish/update`, `pricebook publish/activate`, `token issue/revoke`, `reconcile`) require explicit user confirmation with exact target and parameters.
+- Only exposes the sanctioned `lh-ops` CLI surface — never server deploys, direct `new-api` channel edits, or raw database mutations.
+- Multi-site credentials are isolated via `--site <name>` (`~/.lh-ops/credentials.<site>.json`, mode `0600`).
