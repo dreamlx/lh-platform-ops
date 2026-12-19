@@ -1,3 +1,11 @@
+> **ARCHIVED (2026-12-19)**: This standalone skill repository has been consolidated directly into the [`lh-ops`](https://www.npmjs.com/package/lh-ops) npm package (`lh-ops@0.5.0+`, ADR-029 2026-12-19 revision).
+>
+> Install and sync the skill via:
+> ```bash
+> npm install -g lh-ops
+> lh-ops skill install
+> ```
+
 # LH Platform Ops — Agent Skill
 
 An [agentskills.io](https://agentskills.io)-compatible skill that lets an AI agent (**Hermes**, **OpenClaw**, or any `SKILL.md`-aware agent) operate the **LH Enterprise** Pure Seat Plan console through the [`lh-ops`](https://github.com/dreamlx/lh-enterprise/tree/develop/packages/lh-ops) CLI (`lh-ops@0.4.0+`).
